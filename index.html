@@ -1,4 +1,12 @@
 <!doctype html>
+<!--
+  authcheck. A DNS authentication checker that reports what it could not
+  establish instead of guessing.
+
+  Copyright (c) 2026 Sourya Bhattarai. All rights reserved.
+  Published for public use. Not licensed for reuse, redistribution or
+  derivative works without written permission.
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -59,6 +67,9 @@
   details p{margin:10px 0}
   footer{margin-top:34px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);
          padding-top:16px}
+  footer strong{color:var(--ink);font-weight:600}
+  .copy{margin-top:8px;font:400 12px/1.5 "IBM Plex Mono",ui-monospace,monospace;
+        color:var(--muted);opacity:.8}
   .spin{display:inline-block;width:13px;height:13px;border:2px solid var(--line);
         border-top-color:var(--accent);border-radius:50%;animation:s .7s linear infinite;
         vertical-align:-2px;margin-right:7px}
@@ -108,8 +119,9 @@ independent resolvers so it can tell you when they disagree.</p>
 </details>
 
 <footer>
-  Built by Sourya Bhattarai. Point-in-time only. DNS changes, so re-check before
-  acting on anything here.
+  Built by <strong>Sourya Bhattarai</strong>. Point-in-time only. DNS changes, so
+  re-check before acting on anything here.
+  <div class="copy">&copy; 2026 Sourya Bhattarai. All rights reserved.</div>
 </footer>
 </div>
 
