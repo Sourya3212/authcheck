@@ -70,8 +70,8 @@
 
 <h1>A DNS check that tells you when it couldn't find out</h1>
 <p class="sub">Most checkers have two answers: pass or fail. A lookup that timed out,
-a resolver with a stale cache, a zone that refused to answer &mdash; all of it gets
-reported to you as "not found". This one has a third answer, and it uses two
+a resolver with a stale cache, a zone that refused to answer. All of it gets
+reported to you as "not found". This one has a third answer, and it asks two
 independent resolvers so it can tell you when they disagree.</p>
 
 <form id="f">
@@ -95,7 +95,7 @@ independent resolvers so it can tell you when they disagree.</p>
   cache on one resolver is indistinguishable from a missing record unless you ask
   somebody else.</p>
   <p><strong>DKIM is not checked here.</strong> DKIM selectors cannot be enumerated
-  from DNS &mdash; there is no list to read. A browser tool that guesses a handful of
+  from DNS. There is no list to read. A browser tool that guesses a handful of
   common selectors and reports "no DKIM" when they miss is telling you something it
   does not know. The real answer comes from the <code>s=</code> tag in a message the
   domain actually sent.</p>
@@ -108,8 +108,8 @@ independent resolvers so it can tell you when they disagree.</p>
 </details>
 
 <footer>
-  Built by Sourya Bhattarai. Point-in-time only &mdash; DNS changes, so re-check
-  before acting on anything here.
+  Built by Sourya Bhattarai. Point-in-time only. DNS changes, so re-check before
+  acting on anything here.
 </footer>
 </div>
 
@@ -344,7 +344,7 @@ async function run(domain){
     var dmarc = await checkDMARC(domain);
     out.innerHTML = spf + dmarc +
       '<p class="note">Checked against two independent resolvers just now. '+
-      'DKIM and blocklists are deliberately not checked here &mdash; see the note below for why.</p>';
+      'DKIM and blocklists are deliberately not checked here. The note below says why.</p>';
   }catch(e){
     out.innerHTML = card("Error","COULDN'T ESTABLISH","unk",
       "Something went wrong running the checks: "+esc(e.message)+". That is a failure of this page, not a finding about the domain.");

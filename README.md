@@ -30,10 +30,10 @@ resolver is indistinguishable from a missing record unless you ask somebody else
 
 ## What it checks
 
-- **SPF** — the record, the `all` qualifier, the RFC 7208 ten-lookup budget
+- **SPF.** The record, the `all` qualifier, the RFC 7208 ten-lookup budget
   (counting nested `include:` chains), `redirect=` handling, `ptr` usage,
   multiple-record permerrors, and `+all` hiding at the end of an include chain.
-- **DMARC** — policy, `sp`, `pct`, `t=y` testing mode, missing `rua`,
+- **DMARC.** Policy, `sp`, `pct`, `t=y` testing mode, missing `rua`,
   organisational-domain inheritance, and multiple-record failures.
 
 ### A worked example
@@ -44,7 +44,7 @@ resolver is indistinguishable from a missing record unless you ask somebody else
 v=spf1 redirect=_hspf.hubspot.com
 ```
 
-That's the whole record — no `all` of its own. Some checkers flag it and tell you
+That's the whole record, with no `all` of its own. Some checkers flag it and tell you
 to add `-all` because the record "has no default". Following that advice would
 break it: RFC 7208 §6.1 says an `all` mechanism makes `redirect=` **ignored
 entirely**, so you'd be switching off the redirect the record depends on.
@@ -53,13 +53,13 @@ This tool follows the redirect and reports the real default instead.
 
 ## What it deliberately doesn't do
 
-**DKIM.** Selectors can't be enumerated from DNS — there's no list to read. A
+**DKIM.** Selectors can't be enumerated from DNS. There's no list to read. A
 tool that guesses a handful of common selectors and then reports "no DKIM" is
 telling you something it doesn't know. The real answer comes from the `s=` tag in
 a message the domain actually sent.
 
 **Blocklists.** Spamhaus rate-limits public resolvers per egress IP, and an
-over-quota egress answers `NXDOMAIN` — which is shaped exactly like "not listed".
+over-quota egress answers `NXDOMAIN`, which is shaped exactly like "not listed".
 Measured 2026-09-09 from a browser: `zen.spamhaus.org` returns NXDOMAIN even for
 `2.0.0.127`, the test entry every live DNSBL is required to list. A browser can't
 get a trustworthy answer, so this doesn't print one.
