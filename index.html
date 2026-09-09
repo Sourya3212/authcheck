@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPF and DMARC check that admits when it doesn't know</title>
+<meta name="description" content="A DNS authentication checker with three answers instead of two: pass, problem, or couldn't establish. Cross-checks two independent resolvers.">
+<style>
+  :root{
+    --bg:#fbfbfa; --card:#fff; --ink:#1a1a1a; --muted:#6b6b6b; --line:#e3e3e0;
+    --ok:#0a7d3f; --bad:#c02626; --warn:#9a6700; --unk:#5b5bd6; --accent:#1a1a1a;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#191919; --card:#212121; --ink:#ededeb; --muted:#a0a0a0;
+           --line:#333331; --ok:#4ac57e; --bad:#ff6b6b; --warn:#e0a92a;
+           --unk:#9d9dfa; --accent:#ededeb; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:48px 20px 80px}
+  h1{font-size:26px;line-height:1.25;margin:0 0 10px;letter-spacing:-.01em}
+  .sub{color:var(--muted);margin:0 0 28px;font-size:15px}
+  form{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  input{flex:1 1 260px;min-width:0;padding:13px 15px;font:inherit;border:1px solid var(--line);
+        border-radius:9px;background:var(--card);color:var(--ink)}
+  input:focus{outline:2px solid var(--accent);outline-offset:1px}
+  button{padding:13px 24px;font:600 inherit;border:0;border-radius:9px;cursor:pointer;
+         background:var(--accent);color:var(--bg)}
+  button[disabled]{opacity:.5;cursor:default}
+  .egs{font-size:13px;color:var(--muted);margin:0 0 26px}
+  .egs a{color:inherit;text-decoration:underline;cursor:pointer;margin-right:10px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:11px;
+        padding:18px 20px;margin-bottom:14px}
+  .head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+  .name{font-weight:650;font-size:15px;letter-spacing:.02em}
+  .tag{font-size:11px;font-weight:700;letter-spacing:.09em;padding:3px 9px;border-radius:20px;
+       border:1px solid currentColor;white-space:nowrap}
+  .ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)} .unk{color:var(--unk)}
+  .verdict{font-size:15px;margin:2px 0 10px}
+  code,.rec{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+  .rec{display:block;background:var(--bg);border:1px solid var(--line);border-radius:7px;
+       padding:10px 12px;margin:8px 0;overflow-x:auto;white-space:pre-wrap;word-break:break-all}
+  ul{margin:8px 0 0;padding-left:20px} li{margin:5px 0;font-size:14.5px}
+  .note{font-size:13.5px;color:var(--muted);margin-top:10px}
+  details{margin-top:26px;font-size:14px;color:var(--muted)}
+  summary{cursor:pointer;color:var(--ink);font-weight:600}
+  details p{margin:10px 0}
+  footer{margin-top:34px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);
+         padding-top:16px}
+  .spin{display:inline-block;width:13px;height:13px;border:2px solid var(--line);
+        border-top-color:var(--accent);border-radius:50%;animation:s .7s linear infinite;
+        vertical-align:-2px;margin-right:7px}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>A DNS check that tells you when it couldn't find out</h1>
+<p class="sub">Most checkers have two answers: pass or fail. A lookup that timed out,
+a resolver with a stale cache, a zone that refused to answer &mdash; all of it gets
+reported to you as "not found". This one has a third answer, and it uses two
+independent resolvers so it can tell you when they disagree.</p>
+
+<form id="f">
+  <input id="d" placeholder="yourdomain.com" autocomplete="off"
+         autocapitalize="off" spellcheck="false" aria-label="Domain to check">
+  <button id="go">Check</button>
+</form>
+<p class="egs">Try:
+  <a data-eg="hubspot.com">hubspot.com</a>
+  <a data-eg="github.com">github.com</a>
+  <a data-eg="zoho.com">zoho.com</a>
+  <a data-eg="paypal.com">paypal.com</a>
+</p>
+
+<div id="out"></div>
+
+<details>
+  <summary>What this does, and what it can't do</summary>
+  <p>Every lookup runs against <strong>two independent resolvers</strong>, Google and
+  Cloudflare, over DNS-over-HTTPS. If they disagree, you get told, because a stale
+  cache on one resolver is indistinguishable from a missing record unless you ask
+  somebody else.</p>
+  <p><strong>DKIM is not checked here.</strong> DKIM selectors cannot be enumerated
+  from DNS &mdash; there is no list to read. A browser tool that guesses a handful of
+  common selectors and reports "no DKIM" when they miss is telling you something it
+  does not know. The real answer comes from the <code>s=</code> tag in a message the
+  domain actually sent.</p>
+  <p><strong>Blocklists are not checked here</strong> for the same kind of reason.
+  Spamhaus rate-limits public resolvers per egress IP, and an over-quota egress
+  answers NXDOMAIN, which looks exactly like "not listed". A browser cannot get a
+  trustworthy answer, so it should not print one.</p>
+  <p>Nothing is sent anywhere. Every query goes from your own browser straight to the
+  two resolvers, and the page has no backend and no analytics.</p>
+</details>
+
+<footer>
+  Built by Sourya Bhattarai. Point-in-time only &mdash; DNS changes, so re-check
+  before acting on anything here.
+</footer>
+</div>
+
+<script>
+"use strict";
+
+var RESOLVERS = [
+  { name: "Google",     url: function(n,t){ return "https://dns.google/resolve?name="+n+"&type="+t; }, headers: {} },
+  { name: "Cloudflare", url: function(n,t){ return "https://cloudflare-dns.com/dns-query?name="+n+"&type="+t; }, headers: { accept: "application/dns-json" } }
+];
+
+// DNS rcodes we care about. NOERROR with no answers is NODATA, which is NOT the
+// same as NXDOMAIN even though both look like "nothing there".
+var RC = { 0:"NOERROR", 2:"SERVFAIL", 3:"NXDOMAIN", 5:"REFUSED" };
+
+function clean(s){ return String(s||"").replace(/^"|"$/g,"").replace(/" +"/g,"").replace(/""/g,""); }
+
+async function ask(resolver, name, type){
+  try{
+    var r = await fetch(resolver.url(encodeURIComponent(name), type), { headers: resolver.headers });
+    if(!r.ok) return { state:"error", reason:"http_"+r.status, resolver:resolver.name };
+    var j = await r.json();
+    var rc = RC[j.Status] || ("rcode_"+j.Status);
+    var ans = (j.Answer||[]).map(function(a){ return clean(a.data); });
+    if(rc === "NXDOMAIN") return { state:"absent", rcode:rc, answers:[], resolver:resolver.name };
+    if(rc !== "NOERROR")  return { state:"error", reason:rc.toLowerCase(), resolver:resolver.name };
+    if(!ans.length)       return { state:"absent", rcode:"NODATA", answers:[], resolver:resolver.name };
+    return { state:"ok", rcode:rc, answers:ans, resolver:resolver.name };
+  }catch(e){
+    return { state:"error", reason:"unreachable", resolver:resolver.name };
+  }
+}
+
+// Ask BOTH resolvers. This is the whole point of the tool: a single resolver's
+// silence is not evidence, and the disagreement is itself a finding.
+async function lookup(name, type, match){
+  var rs = await Promise.all(RESOLVERS.map(function(r){ return ask(r, name, type); }));
+  var hits = rs.map(function(r){
+    return (r.state === "ok") ? r.answers.filter(match || function(){ return true; }) : [];
+  });
+  var found = rs.map(function(r,i){ return hits[i].length > 0; });
+  var errors = rs.filter(function(r){ return r.state === "error"; });
+
+  if(found[0] && found[1]) return { state:"found", records:hits[0], agree:true };
+  if(found[0] || found[1]){
+    var i = found[0] ? 0 : 1;
+    return { state:"found", records:hits[i], agree:false,
+             disagree: RESOLVERS[i].name + " returned it, " + RESOLVERS[1-i].name + " did not" };
+  }
+  if(errors.length === RESOLVERS.length)
+    return { state:"unknown", reason:"both resolvers failed ("+errors.map(function(e){return e.reason;}).join(", ")+")" };
+  if(errors.length)
+    return { state:"unknown", reason:errors[0].resolver+" failed ("+errors[0].reason+") and the other found nothing, so absence is unproven" };
+  return { state:"absent" };
+}
+
+var isSPF   = function(t){ return /^v=spf1(\s|$)/i.test(t); };
+var isDMARC = function(t){ return /^v=DMARC1\s*;/i.test(t); };
+
+// RFC 7208: include, a, mx, ptr, exists and redirect each cost one lookup, and
+// the limit is 10 across the whole evaluation including nested records.
+async function spfWalk(record, depth, seen, acc){
+  var terms = record.split(/\s+/).slice(1);
+  for(var i=0;i<terms.length;i++){
+    var t = terms[i], low = t.toLowerCase(), q = "pass";
+    if(/^[+\-~?]/.test(low)){
+      q = { "+":"pass","-":"fail","~":"softfail","?":"neutral" }[low[0]];
+      low = low.slice(1);
+    }
+    if(low === "all"){ if(depth===0) acc.all = q; else acc.nestedAll.push(q); continue; }
+    var m = low.match(/^(include:|redirect=)(.+)$/);
+    if(m){
+      acc.lookups++;
+      var target = m[2];
+      if(m[1] === "redirect=") acc.redirect = target;
+      if(acc.lookups > 25 || seen.has(target) || depth > 8) continue;
+      seen.add(target);
+      var sub = await lookup(target, "TXT", isSPF);
+      if(sub.state === "found"){
+        var r = sub.records[0];
+        var before = acc.all;
+        await spfWalk(r, depth+1, seen, acc);
+        // RFC 7208 6.1: redirect supplies the record's result ONLY when the
+        // record has no `all` of its own. An `all` makes redirect ignored.
+        if(m[1] === "redirect=" && depth === 0 && before === null){
+          acc.redirectAll = acc.nestedAll.length ? acc.nestedAll[acc.nestedAll.length-1] : null;
+          for(var k=0;k<sub.records.length;k++){
+            var mm = sub.records[k].match(/([+\-~?]?)all\s*$/i);
+            if(mm) acc.redirectAll = { "+":"pass","-":"fail","~":"softfail","?":"neutral" }[mm[1]||"+"];
+          }
+        }
+      } else if(sub.state === "unknown"){ acc.unresolved.push(target); }
+      else { acc.void++; }
+      continue;
+    }
+    if(/^(a|mx|ptr|exists)(:|$)/.test(low)) acc.lookups++;
+    if(/^ptr(:|$)/.test(low)) acc.ptr = true;
+  }
+  return acc;
+}
+
+function card(name, tag, tagClass, verdict, body){
+  return '<div class="card"><div class="head"><span class="name">'+name+'</span>'+
+         '<span class="tag '+tagClass+'">'+tag+'</span></div>'+
+         '<div class="verdict">'+verdict+'</div>'+(body||"")+'</div>';
+}
+function esc(s){ return String(s).replace(/[&<>]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c]; }); }
+
+async function checkSPF(domain){
+  var r = await lookup(domain, "TXT", isSPF);
+  if(r.state === "unknown")
+    return card("SPF","COULDN'T ESTABLISH","unk",
+      "This is not the same as \"no SPF record\". "+esc(r.reason)+". Re-run before acting on it.");
+  if(r.state === "absent")
+    return card("SPF","NOT PUBLISHED","bad",
+      "Both resolvers agree there is no SPF record for this domain.");
+  if(r.records.length > 1)
+    return card("SPF","INVALID","bad",
+      "More than one SPF record is published. RFC 7208 makes that a permerror, so receivers ignore SPF for this domain completely.",
+      r.records.map(function(x){ return '<span class="rec">'+esc(x)+'</span>'; }).join(""));
+
+  var rec = r.records[0];
+  var acc = { all:null, nestedAll:[], lookups:0, void:0, ptr:false, redirect:null,
+              redirectAll:null, unresolved:[] };
+  await spfWalk(rec, 0, new Set([domain]), acc);
+
+  var issues = [], tag = "PASS", cls = "ok";
+  var effective = acc.all;
+  var fromRedirect = false;
+  if(effective === null && acc.redirect && acc.redirectAll){ effective = acc.redirectAll; fromRedirect = true; }
+
+  if(acc.lookups > 10){ issues.push("<strong>"+acc.lookups+" DNS lookups, over the limit of 10.</strong> That is a permerror and receivers ignore SPF entirely."); tag="PROBLEM"; cls="bad"; }
+  else if(acc.lookups >= 9) issues.push(acc.lookups+" DNS lookups, close to the limit of 10.");
+
+  if(effective === "pass"){ issues.push("<strong>Ends in +all, which authorises the entire internet.</strong> The record is worse than having none."); tag="PROBLEM"; cls="bad"; }
+  else if(effective === null){
+    if(acc.redirect){
+      issues.push("No <code>all</code> of its own, but it has <code>redirect="+esc(acc.redirect)+"</code>, which supplies the result. <strong>Do not add -all to this record</strong>: RFC 7208 6.1 says an <code>all</code> mechanism makes <code>redirect=</code> ignored, so it would switch off the redirect this record depends on.");
+      if(tag==="PASS"){ tag="COULDN'T ESTABLISH"; cls="unk"; }
+    } else { issues.push("No <code>all</code> mechanism, so the record states no default. Add ~all or -all."); tag="PROBLEM"; cls="warn"; }
+  }
+  else if(effective === "neutral"){ issues.push("Ends in ?all (neutral), which asserts nothing. Prefer ~all or -all."); if(tag==="PASS"){tag="WEAK";cls="warn";} }
+
+  if(acc.nestedAll.indexOf("pass") !== -1 && effective !== "pass"){
+    issues.push("<strong>An include: chain ends in +all.</strong> That include matches every IP, so the whole internet is authorised despite this record's own ending.");
+    tag="PROBLEM"; cls="bad";
+  }
+  if(acc.ptr) issues.push("Uses the <code>ptr</code> mechanism, which RFC 7208 deprecates.");
+  if(acc.unresolved.length){
+    issues.push("Could not resolve "+esc(acc.unresolved.join(", "))+", so the lookup count and the final result are <strong>incomplete</strong>.");
+    if(cls==="ok"){ tag="COULDN'T ESTABLISH"; cls="unk"; }
+  }
+  if(!r.agree) issues.push("<strong>The two resolvers disagreed:</strong> "+esc(r.disagree)+". One of them is serving a stale or incomplete cache.");
+
+  var label = { pass:"+all", fail:"-all", softfail:"~all", neutral:"?all" }[effective] || "none";
+  var verdict = "Ends in <code>"+label+"</code>"+(fromRedirect?" (inherited from the redirect target)":"")+
+                ", "+acc.lookups+" of 10 DNS lookups used.";
+  return card("SPF", tag, cls, verdict,
+    '<span class="rec">'+esc(rec)+'</span>'+(issues.length?"<ul><li>"+issues.join("</li><li>")+"</li></ul>":""));
+}
+
+async function checkDMARC(domain){
+  var r = await lookup("_dmarc."+domain, "TXT", isDMARC);
+  var inherited = false;
+  if(r.state === "absent"){
+    var parts = domain.split(".");
+    if(parts.length > 2){
+      var org = parts.slice(-2).join(".");
+      var r2 = await lookup("_dmarc."+org, "TXT", isDMARC);
+      if(r2.state === "found"){ r = r2; inherited = true; }
+    }
+  }
+  if(r.state === "unknown")
+    return card("DMARC","COULDN'T ESTABLISH","unk",
+      "Not the same as \"no DMARC record\". "+esc(r.reason)+".");
+  if(r.state === "absent")
+    return card("DMARC","NOT PUBLISHED","bad",
+      "No DMARC record, and none inherited from the organisational domain. Nothing tells receivers what to do with mail that fails authentication.");
+  if(r.records.length > 1)
+    return card("DMARC","INVALID","bad",
+      "More than one DMARC record. RFC 7489 6.6.3 says receivers apply <strong>no policy at all</strong> in this case, so the domain is unprotected.");
+
+  var rec = r.records[0], tags = {};
+  rec.split(";").forEach(function(p){
+    var kv = p.split("=");
+    if(kv.length>=2) tags[kv[0].trim().toLowerCase()] = kv.slice(1).join("=").trim();
+  });
+  var p = (tags.p||"none").toLowerCase(), sp = (tags.sp||"").toLowerCase();
+  var pct = tags.pct === undefined ? 100 : parseInt(tags.pct,10);
+  var issues = [], tag, cls;
+
+  if(p === "reject"){ tag="ENFORCING"; cls="ok"; }
+  else if(p === "quarantine"){ tag="ENFORCING"; cls="ok"; }
+  else { tag="MONITOR ONLY"; cls="warn";
+         issues.push("<code>p=none</code> only monitors. Nothing is rejected or quarantined, so this offers no protection against spoofing yet."); }
+
+  if(sp === "none" && p !== "none"){
+    issues.push("<strong>The root is <code>p="+p+"</code> but <code>sp=none</code> leaves every subdomain unprotected.</strong> If you send from a subdomain, that mail has no policy.");
+    tag="GAP"; cls="bad";
+  }
+  if(!isNaN(pct) && pct < 100){
+    issues.push("<code>pct="+pct+"</code> applies the policy to only "+pct+"% of failing mail.");
+    if(cls==="ok"){ tag="PARTIAL"; cls="warn"; }
+  }
+  if((tags.t||"").toLowerCase() === "y")
+    issues.push("<code>t=y</code> is testing mode: receivers are asked to take no action even at p="+p+".");
+  if(!tags.rua)
+    issues.push("No <code>rua=</code> address, so no aggregate reports arrive and you have no visibility into who is sending as you.");
+  if(inherited)
+    issues.push("This policy is inherited from the organisational domain, not published on the domain you entered.");
+  if(!r.agree)
+    issues.push("<strong>The two resolvers disagreed:</strong> "+esc(r.disagree)+".");
+
+  return card("DMARC", tag, cls, "Policy <code>p="+esc(p)+"</code>"+(sp?", <code>sp="+esc(sp)+"</code>":"")+", <code>pct="+pct+"</code>.",
+    '<span class="rec">'+esc(rec)+'</span>'+(issues.length?"<ul><li>"+issues.join("</li><li>")+"</li></ul>":""));
+}
+
+var out = document.getElementById("out");
+
+async function run(domain){
+  domain = String(domain||"").trim().toLowerCase()
+             .replace(/^https?:\/\//,"").replace(/^www\./,"").replace(/\/.*$/,"").replace(/\.$/,"");
+  if(!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)){
+    out.innerHTML = card("Input","CHECK THAT","warn","That does not look like a domain name. Try something like example.com.");
+    return;
+  }
+  document.getElementById("d").value = domain;
+  document.getElementById("go").disabled = true;
+  out.innerHTML = '<div class="card"><span class="spin"></span>Asking Google and Cloudflare about '+esc(domain)+'&hellip;</div>';
+  try{
+    var spf = await checkSPF(domain);
+    var dmarc = await checkDMARC(domain);
+    out.innerHTML = spf + dmarc +
+      '<p class="note">Checked against two independent resolvers just now. '+
+      'DKIM and blocklists are deliberately not checked here &mdash; see the note below for why.</p>';
+  }catch(e){
+    out.innerHTML = card("Error","COULDN'T ESTABLISH","unk",
+      "Something went wrong running the checks: "+esc(e.message)+". That is a failure of this page, not a finding about the domain.");
+  }
+  document.getElementById("go").disabled = false;
+}
+
+document.getElementById("f").addEventListener("submit", function(e){
+  e.preventDefault(); run(document.getElementById("d").value);
+});
+Array.prototype.forEach.call(document.querySelectorAll("[data-eg]"), function(a){
+  a.addEventListener("click", function(){ run(a.getAttribute("data-eg")); });
+});
+if(location.hash.length > 1) run(decodeURIComponent(location.hash.slice(1)));
+</script>
+</body>
+</html>
