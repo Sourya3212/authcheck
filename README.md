@@ -87,6 +87,9 @@ Re-check before acting on anything here.
 Built by **[Sourya Bhattarai](https://www.linkedin.com/in/sourya-bhattarai/)**, who
 does email deliverability and got tired of tools that guess.
 
+LinkedIn: https://www.linkedin.com/in/sourya-bhattarai/  
+Website: https://souryabhattarai.com.np/
+
 Copyright (c) 2026 Sourya Bhattarai. All rights reserved. Published so it can be
 used and checked, not licensed for reuse, redistribution or derivative works
 without written permission.
